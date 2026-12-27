@@ -19,7 +19,7 @@ tasks.withType(JavaCompile) {
 }
 
 dependencies {
-    implementation group: 'com.github.javaparser', name: 'javaparser-symbol-solver-core', version: '3.23.+'
+    implementation group: 'com.github.javaparser', name: 'javaparser-symbol-solver-core', version: '3.28.+'
     implementation group: 'com.google.guava', name: 'guava', version: '32.0.+'
     implementation group: 'commons-cli', name: 'commons-cli', version: '1.5.+'
     implementation group: 'org.jooq', name: 'joor', version: '0.9.+'
@@ -38,13 +38,26 @@ test {
     'print-ast': 'edu.macalester.conceptual.util.AstPrinter',
     'server':    'edu.macalester.conceptual.Server',
 ].each { taskName, mainClassName ->
-    task(taskName, dependsOn: 'classes', type: JavaExec) {
+    tasks.register(taskName, JavaExec) {
         mainClass = mainClassName
         classpath = sourceSets.main.runtimeClasspath
         standardInput = System.in
         javaLauncher = javaToolchains.launcherFor {
             languageVersion = java.toolchain.languageVersion
         }
+    }
+
+    tasks.register("show-" + taskName + "-cmd") {
+        println(
+            [
+                javaToolchains.launcherFor {
+                    languageVersion = java.toolchain.languageVersion
+                }.get().executablePath,
+                "-classpath",
+                sourceSets.main.runtimeClasspath.join(":"),
+                mainClassName
+            ].join(" ")
+        )
     }
 }
 
