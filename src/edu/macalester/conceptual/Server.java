@@ -6,6 +6,7 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Properties;
 import java.util.UUID;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -20,6 +21,16 @@ import edu.macalester.conceptual.context.PuzzleContext;
  */
 public class Server {
     public static void main(String[] args) throws IOException {
+        String versionInfo;
+        try (var versionInfoStream = Server.class.getClassLoader().getResourceAsStream("git.properties")) {
+            if (versionInfoStream == null) {
+                throw new RuntimeException("git.properties is missing; did you build outside of Gradle?");
+            }
+            var props = new Properties();
+            props.load(versionInfoStream);
+            versionInfo = props.getProperty("git.commit.id");
+        }
+
         int port = 12564;
         log("Starting puzzle server on port " + port + "...");
         var server = HttpServer.create(new InetSocketAddress("localhost", port), 0);
@@ -27,7 +38,7 @@ public class Server {
         String puzzlePath = "/puzzles/";
         server.createContext(puzzlePath, (req) -> {
             var puzzleName = req.getRequestURI().getPath().substring(puzzlePath.length());
-            handleRequest(req, puzzleName);
+            handleRequest(req, puzzleName, versionInfo);
         });
 
         // Puzzle generation isn't thread-safe. Single file! Single file, I said!
@@ -36,7 +47,11 @@ public class Server {
         log("Puzzle server started");
     }
 
-    private static void handleRequest(HttpExchange req, String puzzleName) throws IOException {
+    private static void handleRequest(
+        HttpExchange req,
+        String puzzleName,
+        String versionInfo
+    ) throws IOException {
         int responseCode;
         String responseBody;
         try {
@@ -59,12 +74,14 @@ public class Server {
                 {
                     "name": "%s",
                     "difficulty": %d,
-                    "code": "%s"
+                    "code": "%s",
+                    "generatorVersion": "%s"
                 }
                 """,
                 puzzle.name(),
                 ctx.getDifficulty(),
-                ctx.getPuzzleCode()
+                ctx.getPuzzleCode(),
+                versionInfo
             ));
 
             emitPuzzle(ctx.cleanCopy(), out, boundary, false);
