@@ -3,6 +3,7 @@ package edu.macalester.conceptual;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -49,7 +50,7 @@ public class Server {
             var ctx = PuzzleContext.generate(puzzle.id(), puzzle.goalDifficulty());
 
             var responseWriter = new StringWriter(262144);  // Single-threaded, just use a big buffer
-            var out = new PrintWriter(responseWriter);
+            var out = new HttpPrintWriter(responseWriter);
             var boundary = UUID.randomUUID().toString();
 
             emitMultipartHeader(out, "puzzle-info.json", "application/json", boundary);
@@ -69,6 +70,8 @@ public class Server {
             emitPuzzle(ctx.cleanCopy(), out, boundary, false);
             emitPuzzle(ctx.cleanCopy(), out, boundary, true);
 
+            emitMultipartEnd(out, boundary);
+
             responseCode = 200;
             responseBody = responseWriter.toString();
             req.getResponseHeaders().add("Content-Type", "multipart/form-data; boundary=" + boundary);
@@ -83,7 +86,7 @@ public class Server {
             responseCode = 500;
             req.getResponseHeaders().add("Content-Type", "text/plain; charset=UTF-8");
             var stackTrace = new StringWriter();
-            e.printStackTrace(new PrintWriter(stackTrace));
+            e.printStackTrace(new HttpPrintWriter(stackTrace));
             responseBody = stackTrace.toString();
             log(stackTrace.toString());
         }
@@ -100,11 +103,20 @@ public class Server {
         String name,
         String contentType,
         String boundary
-        ) {
+    ) {
+        out.println();
         out.println("--" + boundary);
         out.println("Content-Disposition: attachment; filename=\"" + name + "\"");
         out.println("Content-Type: " + contentType);
         out.println();
+    }
+
+    private static void emitMultipartEnd(
+        PrintWriter out,
+        String boundary
+    ) {
+        out.println();
+        out.println("--" + boundary + "--");
     }
 
     private static void emitPuzzle(
@@ -136,5 +148,16 @@ public class Server {
 
     private static void log(String message) {
         System.err.println(message);
+    }
+
+    private static class HttpPrintWriter extends PrintWriter {
+        public HttpPrintWriter(Writer out) {
+            super(out);
+        }
+
+        @Override
+        public void println() {
+            super.print("\r\n");  // HTTP requires this regardless of platform
+        }
     }
 }
